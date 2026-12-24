@@ -46,7 +46,7 @@ function normalize(raw,rule){
  let x=String(raw??'').trim().replace(/\s/g,'');if(!x)return '';
  let h,m;
  if(rule==='dynamic'){
-  // Zuhr and Zawal use 12-hour HHMM input. Hours 01-08 mean PM,
+  // Zuhr and Zawal use 12-hour HHMM input. Hours 01-02 mean PM,
   // 09-11 mean AM, and 12 means PM; 00 and 13-23 are invalid.
   if(!/^\d{4}$/.test(x))return null;
   h=+x.slice(0,2);m=+x.slice(2);
@@ -68,7 +68,7 @@ function toMinutes(v,rule){
  if(rule==='am-short'&&h===12)h=0;
  if(rule==='pm-short'&&h!==12)h+=12;
  if(rule==='dynamic'){
-  // Zuhr/Zawal: 01-08 = PM, 09-11 = AM, 12 = PM.
+  // Zuhr/Zawal: 01-02 = PM, 09-11 = AM, 12 = PM.
   if(h>=1&&h<=2)h+=12;
  }
  return h*60+m;
