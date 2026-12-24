@@ -42,7 +42,7 @@ window.__micPromise=(async()=>{
 'use strict';
 const months=['January','February','March','April','May','June','July','August','September','October','November','December'],days=[31,29,31,30,31,30,31,31,30,31,30,31];
 const prayers=[['sehri','Sehri','am-short'],['fajr','Fajr','am-short'],['tulu','Tulu','am-short'],['zawal','Zawal','dynamic'],['zuhr','Zuhr','dynamic'],['asr','Asr','pm-short'],['maghrib','Maghrib','pm-short'],['isha','Isha','pm-short']];
-const aliases={sehri:['sehri','sahri','saree','sari','suhoor'],fajr:['fajr','fajar','fazr','fajar'],tulu:['tulu','tuloo','tulu','tuloo','sunrise'],zawal:['zawal','zavaal','ajwal','zawal time'],zuhr:['zuhr','zohar','zuhur','johar','zohar'],asr:['asr','asar','asr'],maghrib:['maghrib','magrib','mughrib','magri','maghrib'],isha:['isha','esha','eisha','asha','isha']};
+const aliases={sehri:['sehri','sahri','sahari','saree','sari','suhoor'],fajr:['fajr','fajar','fazr'],tulu:['tulu','tuloo','tulu','tuloo','sunrise'],zawal:['zawal','zavaal','ajwal','zawal time'],zuhr:['zuhr','zohar','zuhur','johar'],asr:['asr','asar','ashra'],maghrib:['maghrib','magrib','mughrib','magri'],isha:['isha','esha','eisha','asha']};
 const allKeys=[];days.forEach((n,m)=>{for(let d=1;d<=n;d++)allKeys.push(key(m+1,d))});
 function key(m,d){return String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
 const blank=()=>({values:{},status:'empty',updatedAt:null});
@@ -99,28 +99,34 @@ function undo(){if(!undoStack.length)return;redoStack.push(clone(data));data=und
 function redo(){if(!redoStack.length)return;undoStack.push(clone(data));data=redoStack.pop();save();render();log('Redo applied')}
 function spokenDigits(t){const map={zero:'0',oh:'0',one:'1',two:'2',to:'2',too:'2',three:'3',four:'4',for:'4',five:'5',six:'6',seven:'7',eight:'8',ate:'8',nine:'9'};return t.toLowerCase().replace(/\b(zero|oh|one|two|to|too|three|four|for|five|six|seven|eight|ate|nine)\b/g,w=>map[w])}
 function parseVoice(t){
- let text=spokenDigits(t).toLowerCase().replace(/[.,;:!?]+/g,' ').replace(/\b(and|then|please|set|time|timing|at|is|namaz)\b/g,' ');
- let w=text.split(/\s+/).filter(Boolean),found={},issues=[],recognized=0;
- for(let i=0;i<w.length;i++){
-  let hit=null,len=0;
-  for(let [id,as] of Object.entries(aliases)){
-   for(let a of as){let x=a.split(' ');if(x.every((z,j)=>w[i+j]===z)){hit=id;len=x.length;break}}
-   if(hit)break;
+ const cleaned=spokenDigits(String(t||'')).toLowerCase()
+  .replace(/[.,;:!?]+/g,' ')
+  .replace(/\b(and|then|please|set|time|timing|at|is|namaz)\b/g,' ')
+  .replace(/\s+/g,' ').trim();
+ const w=cleaned.split(' ').filter(Boolean),found={},issues=[];
+ const aliasEntries=Object.entries(aliases).flatMap(([id,arr])=>arr.map(a=>({id,words:a.split(' ')})));
+ let i=0,recognized=0;
+ while(i<w.length){
+  let match=null;
+  for(const a of aliasEntries){
+   if(a.words.every((z,j)=>w[i+j]===z)){match=a;break;}
   }
-  if(!hit)continue;
-  recognized++;
-  let j=i+len,raw='';
-  if(j<w.length&&/^\d{1,4}$/.test(w[j])){raw=w[j];j++}
-  else if(j+1<w.length&&/^\d{1,2}$/.test(w[j])&&/^\d{1,2}$/.test(w[j+1])){raw=w[j]+w[j+1];j+=2}
-  let rule=prayers.find(p=>p[0]===hit)[2],candidate=raw;
+  if(!match){i++;continue;}
+  const id=match.id;recognized++;
+  let j=i+match.words.length,raw='';
+  // Speech services commonly return "530" as one token, or "5 30" as two.
+  if(j<w.length&&/^\d{1,4}$/.test(w[j])){raw=w[j];j++;}
+  else if(j+1<w.length&&/^\d{1,2}$/.test(w[j])&&/^\d{1,2}$/.test(w[j+1])){raw=w[j]+w[j+1];j+=2;}
+  const rule=prayers.find(p=>p[0]===id)[2];
+  let candidate=raw;
   if(rule==='dynamic'&&/^\d{3}$/.test(raw))candidate=raw[0]+':'+raw.slice(1);
-  let n=normalize(candidate,rule);
-  if(!n)issues.push('Recognized '+hit+', but could not read its time. Try saying '+hit+' five three zero.');
-  else found[hit]=n;
-  i=j-1;
+  const n=normalize(candidate,rule);
+  if(n)found[id]=n;
+  else issues.push('Recognized '+id+', but its time "'+(raw||'')+'" could not be interpreted. For this prayer, say the time clearly, e.g. "'+id+' five three zero".');
+  i=Math.max(i+1,j);
  }
- if(!recognized)issues.push('Prayer names were not recognized. Try: Sehri, Fajr, Tulu, Zawal, Zuhr, Asr, Maghrib or Isha.');
- if(recognized&&!Object.keys(found).length)issues.push('No valid prayer timings were recognized. Please check the spoken numbers.');
+ if(!recognized)issues.push('Prayer names were not recognized. Try saying: Sehri, Fajr, Tulu, Zawal, Zuhr, Asr, Maghrib or Isha.');
+ if(recognized&&!Object.keys(found).length)issues.push('Prayer names were heard, but no valid times were extracted. Try speaking each prayer name followed by its digits.');
  return {found,issues};
 }
 function previewVoice(){
