@@ -42,7 +42,7 @@ window.__micPromise=(async()=>{
 'use strict';
 const months=['January','February','March','April','May','June','July','August','September','October','November','December'],days=[31,29,31,30,31,30,31,31,30,31,30,31];
 const prayers=[['sehri','Sehri','am-short'],['fajr','Fajr','am-short'],['tulu','Tulu','am-short'],['zawal','Zawal','dynamic'],['zuhr','Zuhr','dynamic'],['asr','Asr','pm-short'],['maghrib','Maghrib','pm-short'],['isha','Isha','pm-short']];
-const aliases={sehri:['sehri','sahri','suhoor'],fajr:['fajr','fajar','fazr'],tulu:['tulu','tuloo','sunrise'],zawal:['zawal','zavaal','zawal time'],zuhr:['zuhr','zohar','zuhur','johar'],asr:['asr','asar'],maghrib:['maghrib','maghrib','magrib','mughrib'],isha:['isha','esha','eisha']};
+const aliases={sehri:['sehri','sahri','saree','sari','suhoor'],fajr:['fajr','fajar','fazr','fajar'],tulu:['tulu','tuloo','tulu','tuloo','sunrise'],zawal:['zawal','zavaal','ajwal','zawal time'],zuhr:['zuhr','zohar','zuhur','johar','zohar'],asr:['asr','asar','asr'],maghrib:['maghrib','magrib','mughrib','magri','maghrib'],isha:['isha','esha','eisha','asha','isha']};
 const allKeys=[];days.forEach((n,m)=>{for(let d=1;d<=n;d++)allKeys.push(key(m+1,d))});
 function key(m,d){return String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
 const blank=()=>({values:{},status:'empty',updatedAt:null});
@@ -98,10 +98,77 @@ function clearRow(){if(!Object.values(row().values).some(Boolean)){show('This ro
 function undo(){if(!undoStack.length)return;redoStack.push(clone(data));data=undoStack.pop();save();render();log('Undo applied')}
 function redo(){if(!redoStack.length)return;undoStack.push(clone(data));data=redoStack.pop();save();render();log('Redo applied')}
 function spokenDigits(t){const map={zero:'0',oh:'0',one:'1',two:'2',to:'2',too:'2',three:'3',four:'4',for:'4',five:'5',six:'6',seven:'7',eight:'8',ate:'8',nine:'9'};return t.toLowerCase().replace(/\b(zero|oh|one|two|to|too|three|four|for|five|six|seven|eight|ate|nine)\b/g,w=>map[w])}
-function parseVoice(t){let w=spokenDigits(t).toLowerCase().replace(/[,:;]+/g,' ').replace(/\b(and|then|please|set|time|timing|at|is)\b/g,' ').split(/\s+/).filter(Boolean),found={},issues=[];for(let i=0;i<w.length;i++){let hit=null,len=0;for(let [id,as] of Object.entries(aliases)){for(let a of as){let x=a.split(' ');if(x.every((z,j)=>w[i+j]===z)){hit=id;len=x.length;break}}if(hit)break}if(hit){let j=i+len,parts=[];while(j<w.length&&/^\d{1,2}$/.test(w[j])&&parts.join('').length<4){parts.push(w[j++])}let raw=parts.join('');if(!raw&&w[j]&&/^\d{1,2}:\d{1,2}$/.test(w[j]))raw=w[j++];let rule=prayers.find(p=>p[0]===hit)[2],n=normalize(raw,rule);if(!n)issues.push('Could not read a valid time after '+hit);else found[hit]=n;i=j-1}}
-if(!Object.keys(found).length)issues.push('No prayer name/time pair recognized. Example: Fajr five three zero, Asr four three two.');return {found,issues}}
-function previewVoice(){let p=parseVoice($('voiceText').value);if(p.issues.length){show(p.issues.join('\n'),'error');return}let lines=Object.entries(p.found).map(([id,v])=>prayers.find(x=>x[0]===id)[1]+': '+v.slice(0,2)+':'+v.slice(2)).join('\n');if(confirm('Review recognized timings:\n\n'+lines+'\n\nApply only these named fields to '+months[month]+' '+day+'?')){snapshot();Object.entries(p.found).forEach(([id,v])=>{$('f_'+id).value=v;row().values[id]=v});if(row().status==='confirmed')row().status='draft';save();render();show('Voice values applied as a draft. Review and confirm the date.')}}
-function voice(){let SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){show('Speech recognition is unavailable in this Edge build. You can still type a command or use Windows voice typing (Win+H).','warn');return}let rec=new SR();rec.lang='en-IN';rec.interimResults=false;rec.maxAlternatives=3;rec.onstart=()=>show('Listening… say: Fajr five three zero, Asr four three two.');rec.onresult=e=>{$('voiceText').value=e.results[0][0].transcript;show('Heard: '+$('voiceText').value);previewVoice()};rec.onerror=e=>show('Speech recognition error: '+e.error+'. Check microphone permission and internet access, or use Windows voice typing (Win+H).','warn');try{rec.start()}catch(e){show('Could not start speech recognition. Reload and allow microphone access.','warn')}}
+function parseVoice(t){
+ let text=spokenDigits(t).toLowerCase().replace(/[.,;:!?]+/g,' ').replace(/\b(and|then|please|set|time|timing|at|is|namaz)\b/g,' ');
+ let w=text.split(/\s+/).filter(Boolean),found={},issues=[],recognized=0;
+ for(let i=0;i<w.length;i++){
+  let hit=null,len=0;
+  for(let [id,as] of Object.entries(aliases)){
+   for(let a of as){let x=a.split(' ');if(x.every((z,j)=>w[i+j]===z)){hit=id;len=x.length;break}}
+   if(hit)break;
+  }
+  if(!hit)continue;
+  recognized++;
+  let j=i+len,raw='';
+  if(j<w.length&&/^\d{1,4}$/.test(w[j])){raw=w[j];j++}
+  else if(j+1<w.length&&/^\d{1,2}$/.test(w[j])&&/^\d{1,2}$/.test(w[j+1])){raw=w[j]+w[j+1];j+=2}
+  let rule=prayers.find(p=>p[0]===hit)[2],candidate=raw;
+  if(rule==='dynamic'&&/^\d{3}$/.test(raw))candidate=raw[0]+':'+raw.slice(1);
+  let n=normalize(candidate,rule);
+  if(!n)issues.push('Recognized '+hit+', but could not read its time. Try saying '+hit+' five three zero.');
+  else found[hit]=n;
+  i=j-1;
+ }
+ if(!recognized)issues.push('Prayer names were not recognized. Try: Sehri, Fajr, Tulu, Zawal, Zuhr, Asr, Maghrib or Isha.');
+ if(recognized&&!Object.keys(found).length)issues.push('No valid prayer timings were recognized. Please check the spoken numbers.');
+ return {found,issues};
+}
+function previewVoice(){
+ let p=parseVoice($('voiceText').value);
+ if(p.issues.length){show(p.issues.join('\n'),'error');return}
+ let lines=Object.entries(p.found).map(([id,v])=>prayers.find(x=>x[0]===id)[1]+': '+v.slice(0,2)+':'+v.slice(2)).join('\n');
+ if(confirm('Review recognized timings:\n\n'+lines+'\n\nApply only these named fields to '+months[month]+' '+day+'?')){
+  snapshot();Object.entries(p.found).forEach(([id,v])=>{$('f_'+id).value=v;row().values[id]=v});
+  if(row().status==='confirmed')row().status='draft';save();render();show('Voice values applied as a draft. Review and confirm the date.');
+ }
+}
+let activeRecognition=null,voiceActive=false,voiceDeadline=0,voiceFinal='';
+function finishVoice(){
+ voiceActive=false;
+ if(activeRecognition){try{activeRecognition.stop()}catch(e){}}
+ $('voiceBtn').textContent='🎙 Voice';
+ $('voiceText').value=voiceFinal.trim();
+ if(voiceFinal.trim()){show('Listening stopped. Review the recognized sentence, then press Preview.');}
+ else show('No speech was captured. Try again, speaking at a comfortable pace.','warn');
+}
+function voice(){
+ if(voiceActive){finishVoice();return}
+ let SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){show('Speech recognition is unavailable in this Edge build. You can still type a command or use Windows voice typing (Win+H).','warn');return}
+ let rec=new SR();activeRecognition=rec;voiceActive=true;voiceFinal='';voiceDeadline=Date.now()+90000;
+ rec.lang='en-IN';rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=5;
+ $('voiceText').value='';$('voiceBtn').textContent='■ Stop listening';
+ show('Listening for up to 90 seconds. Speak at your normal pace, pause between timings if needed, then press Stop listening. It will not apply anything automatically.');
+ rec.onresult=e=>{
+  let interim='';
+  for(let i=e.resultIndex;i<e.results.length;i++){
+   const transcript=e.results[i][0].transcript.trim();
+   if(e.results[i].isFinal){voiceFinal+=(voiceFinal?' ':'')+transcript;}
+   else interim+=' '+transcript;
+  }
+  $('voiceText').value=(voiceFinal+' '+interim).trim();
+ };
+ rec.onerror=e=>{
+  if(e.error==='no-speech'||e.error==='audio-capture'){show('No speech detected yet. Keep speaking or press Stop listening when finished.','warn');return}
+  show('Speech recognition error: '+e.error+'. Check Edge microphone permission and internet access.','warn');
+ };
+ rec.onend=()=>{
+  if(voiceActive&&Date.now()<voiceDeadline){
+   try{setTimeout(()=>{if(voiceActive&&Date.now()<voiceDeadline){try{rec.start()}catch(e){finishVoice()}}else finishVoice()},350)}catch(e){finishVoice()}
+  }else if(voiceActive)finishVoice();
+ };
+ try{rec.start()}catch(e){voiceActive=false;activeRecognition=null;$('voiceBtn').textContent='🎙 Voice';show('Could not start speech recognition. Check microphone permission and reload.','warn')}
+}
 function exportFile(){let missing=allKeys.filter(k=>data.rows[k].status!=='confirmed');if(missing.length&&!confirm(missing.length+' dates are not confirmed. Export the calendar anyway?'))return;let times={};allKeys.forEach(k=>{times[k]=prayers.map(([id,,rule])=>{let v=data.rows[k].values[id];return v?toMinutes(v,rule):null})});let out={...clone(data),exportedAt:new Date().toISOString(),timeInputFormat:'12-hour input',times,note:'Order: Sehri,Fajr,Tulu,Zawal,Zuhr,Asr,Maghrib,Isha. Values are minutes after midnight; null means missing. February 29 is a separate leap-day entry.'};let blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='MFNClock_Local_Calendar_v1.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);show('Calendar exported. Keep a backup copy. ESP32 import integration remains a separate firmware step.')}
 function importFile(f){let r=new FileReader();r.onload=()=>{try{let o=JSON.parse(r.result);if(o.schema!=='mfnclock-calendar'||o.schemaVersion!==1||!o.rows)throw Error('Unsupported calendar format');if(!confirm('Replace the current browser calendar with the imported file?'))return;snapshot();data=o;allKeys.forEach(k=>{if(!data.rows[k])data.rows[k]=blank()});save();render();log('Imported calendar');show('Calendar imported. Review the dates and statuses.')}catch(e){show('Import failed: '+e.message,'error')}};r.readAsText(f)}
 $('prevDay').onclick=()=>move(-1);$('backBtn').onclick=()=>move(-1);$('nextDay').onclick=()=>move(1);$('nextBtn').onclick=()=>move(1);$('daySelect').onchange=e=>{day=+e.target.value;render()};$('confirmBtn').onclick=confirmRow;$('clearBtn').onclick=clearRow;$('undo').onclick=undo;$('redo').onclick=redo;$('exportBtn').onclick=exportFile;$('importBtn').onclick=()=>$('fileInput').click();$('fileInput').onchange=e=>{if(e.target.files[0])importFile(e.target.files[0]);e.target.value=''};$('voiceBtn').onclick=voice;$('applyVoice').onclick=previewVoice;$('modalCancel').onclick=()=>closeModal(null);$('modalNo').onclick=()=>closeModal(false);$('modalYes').onclick=()=>closeModal(true);$('modalBack').onclick=e=>{if(e.target===$('modalBack'))closeModal(null)};
