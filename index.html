@@ -95,9 +95,6 @@ function exportFile(){let missing=allKeys.filter(k=>data.rows[k].status!=='confi
 function importFile(f){let r=new FileReader();r.onload=()=>{try{let o=JSON.parse(r.result);if(o.schema!=='mfnclock-calendar'||o.schemaVersion!==1||!o.rows)throw Error('Unsupported calendar format');if(!confirm('Replace the current browser calendar with the imported file?'))return;snapshot();data=o;allKeys.forEach(k=>{if(!data.rows[k])data.rows[k]=blank()});save();render();log('Imported calendar');show('Calendar imported. Review the dates and statuses.')}catch(e){show('Import failed: '+e.message,'error')}};r.readAsText(f)}
 $('prevDay').onclick=()=>move(-1);$('backBtn').onclick=()=>move(-1);$('nextDay').onclick=()=>move(1);$('nextBtn').onclick=()=>move(1);$('daySelect').onchange=e=>{day=+e.target.value;render()};$('confirmBtn').onclick=confirmRow;$('clearBtn').onclick=clearRow;$('undo').onclick=undo;$('redo').onclick=redo;$('exportBtn').onclick=exportFile;$('importBtn').onclick=()=>$('fileInput').click();$('fileInput').onchange=e=>{if(e.target.files[0])importFile(e.target.files[0]);e.target.value=''};$('modalCancel').onclick=()=>closeModal(null);$('modalNo').onclick=()=>closeModal(false);$('modalYes').onclick=()=>closeModal(true);$('modalBack').onclick=e=>{if(e.target===$('modalBack'))closeModal(null)};
 load();makeUI();render();save();
-})();await micGate()};
-$('gateContinue').onclick=()=>{$('gate').style.display='none';document.documentElement.classList.remove('app-hidden');show('Opened without microphone access. Manual time entry works. Enable microphone in Edge site permissions and reload for voice entry.','warn')};
-micGate();
 })();
 </script>
 </body></html>
