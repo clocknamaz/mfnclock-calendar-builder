@@ -68,9 +68,8 @@ function toMinutes(v,rule){
  if(rule==='am-short'&&h===12)h=0;
  if(rule==='pm-short'&&h!==12)h+=12;
  if(rule==='dynamic'){
-  // 01-09 = PM; 10-11 = AM; 12-23 = PM.
-  if(h>=1&&h<=9)h+=12;
-  else if(h>=13)h=h; // 13-23 already represent PM on a 24-hour clock.
+  // Zuhr/Zawal: 01-08 = PM, 09-11 = AM, 12 = PM.
+  if(h>=1&&h<=8)h+=12;
  }
  return h*60+m;
 }
